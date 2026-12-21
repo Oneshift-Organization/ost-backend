@@ -1,0 +1,60 @@
+[project]
+name = "ost-backend"
+version = "0.1.0"
+description = "OneShift backend — análise de migração entre clouds"
+requires-python = ">=3.12"
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+src = ["app"]
+
+[tool.ruff.lint]
+select = [
+    "E", "F", "I", "B", "UP", "ASYNC", "RUF", "S", "T20", "SIM", "PL", "N",
+]
+ignore = [
+    "S101",   # assert ok em testes
+    "PLR0913", # número de args (use cases podem ter muitas deps)
+]
+
+[tool.ruff.lint.per-file-ignores]
+"app/tests/**" = ["S", "T20", "PLR2004"]
+# Scripts e CLIs de linha de comando falam com o operador pelo stdout.
+"scripts/**" = ["T20", "PLR2004", "PLC0415"]
+"app/cli/**" = ["T20"]
+# Seeds: tabelas de dados longas por natureza e saída de CLI.
+"app/infrastructure/database/seed_*.py" = ["E501", "T201", "ASYNC230"]
+"app/infrastructure/database/migrations/**" = ["E501", "N806"]
+"app/infrastructure/cloud_clients/**" = ["PLC0415"]
+
+[tool.ruff.format]
+quote-style = "double"
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+plugins = ["pydantic.mypy"]
+exclude = ["app/infrastructure/database/migrations/versions/"]
+
+[[tool.mypy.overrides]]
+module = "app.tests.*"
+disallow_untyped_defs = false
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+markers = [
+    "integration: exercita a pipeline inteira contra Postgres real (pula sem banco)",
+]
+pythonpath = ["."]
+testpaths = ["app/tests"]
+addopts = "-ra -q --cov=app --cov-report=term-missing"
+
+[tool.coverage.run]
+branch = true
+omit = [
+    "app/tests/*",
+    "app/infrastructure/database/migrations/*",
+    "app/main.py",
+]

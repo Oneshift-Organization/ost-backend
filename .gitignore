@@ -1,0 +1,94 @@
+# ── Secrets e ambiente ────────────────────────────────────────────────────
+.env
+.env.*
+!.env.example
+!.env.*.example
+!deploy/.env.*.example
+.secrets.baseline
+
+# ── Sistema operacional ───────────────────────────────────────────────────
+.DS_Store
+Thumbs.db
+
+# ── IDEs e editores ───────────────────────────────────────────────────────
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# ── Stack: Frontend (Next.js) ─────────────────────────────────────────────
+node_modules/
+.next/
+out/
+dist/
+*.tsbuildinfo
+.eslintcache
+
+# ── Stack: Python ─────────────────────────────────────────────────────────
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.mypy_cache/
+.ruff_cache/
+.pytest_cache/
+.coverage
+.coverage.*
+coverage.xml
+htmlcov/
+.tox/
+.nox/
+
+# ── Uploads / arquivos temporários gerados em runtime ─────────────────────
+uploads/
+*.xlsx.tmp
+*.csv.tmp
+
+# ── Artefatos de debug / sessões de IA (gerados localmente, nunca commitados) ──
+llm_payload_*.json
+scripts/llm_payload_*.json
+session-ses_*.md
+session-*.md
+
+# ── Stack: IaC (Terraform) ────────────────────────────────────────────────
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+override.tf
+override.tf.json
+crash.log
+
+# ── Logs e temporários ────────────────────────────────────────────────────
+*.log
+tmp/
+temp/
+
+# ── Runtime (PID do servidor de dev, etc.) ────────────────────────────────
+*.pid
+
+# ── Relatórios de auditoria (documentos de trabalho, não versionados) ─────
+AUDITORIA_PRONTIDAO_AGENTE.md
+
+# ── Notas de entrega para o time (documentos de trabalho, não versionados) ─
+docs/entrega-2026-09-27.md
+
+# ── Brain do arquiteto (local-only, não versionado) ───────────────────────
+ost-docs.backend.plan/
+
+# ── Credenciais e binários que não pertencem ao repo ──────────────────────
+gcp-service-account.json
+oneshift-catalogsync-*.json
+*.zip
+Description
+SKU ID
+.~lock.*
+
+# ── Knowledge graph local (graphify) ─────────────────────────────────────
+graphify-out/
+
+# ── Mocks de billing gerados (scripts/gerar_mocks_billing.py) ─────────────
+# Determinísticos e maiores que o limite de 500 KB do pre-commit: gerados na
+# sessão de testes ou sob demanda, nunca versionados.
+app/tests/integration/fixtures/mocks/

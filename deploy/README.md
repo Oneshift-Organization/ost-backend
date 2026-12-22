@@ -152,14 +152,17 @@ O banco precisa existir antes das migrações. `alembic.ini` tem
 `sqlalchemy.url` vazio — o Alembic lê `DATABASE_URL` do ambiente.
 
 ```bash
-# Verificar head atual (deve ser d3c4e5f6a7b8 em produção nova)
+# Conferir a revisão aplicada e a head do código (`alembic heads`)
 alembic current
 
 # Aplicar todas as migrações pendentes
 alembic upgrade head
 ```
 
-### Histórico de migrações (ordem de aplicação)
+### Histórico de migrações (só as primeiras)
+
+A tabela abaixo cobre as migrations iniciais. A lista completa e atual sai de
+`alembic history`.
 
 | Migration | O que cria/altera |
 |---|---|
@@ -179,7 +182,7 @@ alembic upgrade head
 | `c2b3d4e5f6a7_add_sku_classification_rules` | tabela `sku_classification_rules` |
 | `d3c4e5f6a7b8_add_matching_fields_to_billing_enriched` | `component_type`, `mapping_confidence`, `match_layer` em `billing_enriched` |
 
-> **HEAD atual:** `d3c4e5f6a7b8`
+> **HEAD atual (21/12/2026):** `c0d1e2f3a4b5`. Confira sempre com `alembic heads`.
 
 ---
 
@@ -282,7 +285,11 @@ validação do pipeline E2E. **Não usar em produção com dados reais.**
 uvicorn app.main:app --reload --reload-dir app --port 8000
 ```
 
-### Produção (gunicorn + uvicorn workers)
+### Produção
+
+A imagem oficial ([`Dockerfile`](../Dockerfile)) roda `uvicorn app.main:app --host 0.0.0.0
+--port 8000`, um processo por pod, e escala por réplica. Numa VM sem orquestrador,
+o `gunicorn` (já nas dependências) com workers do uvicorn é uma alternativa:
 
 ```bash
 gunicorn app.main:app \
@@ -320,7 +327,7 @@ curl https://<seu-dominio>/v1/health
 
 # 2. Verificar migrações aplicadas
 alembic current
-# Esperado: d3c4e5f6a7b8 (head)
+# Esperado: a mesma revisão de `alembic heads` (c0d1e2f3a4b5 em 21/12/2026)
 
 # 3. Verificar seeds
 python -c "

@@ -56,8 +56,10 @@ no envio. A v5 mantém essa proteção e a idempotência de repetições já per
 
 ## Escopo e compatibilidade
 
-Novas análises usam regras puras do backend; Claude e o fallback NVIDIA narram
-os mesmos resultados. Não há serviço, GPU ou chamada de IA adicional para calcular
+Novas análises usam regras puras do backend; o modelo configurado em `LLM_PROVIDER`
+(Gemini por padrão; Anthropic, OpenRouter ou NVIDIA conforme o ambiente) narra os
+mesmos resultados. O fallback para a NVIDIA só existe com `LLM_PROVIDER=anthropic` e
+`LLM_FALLBACK_PROVIDER=nvidia`. Não há serviço, GPU ou chamada de IA adicional para calcular
 scores ou classificar estratégias. Não é um modelo de machine learning treinado.
 Análises já persistidas não são recalculadas. Não requer migration de banco:
 o snapshot e o resultado usam os campos JSON existentes.
@@ -275,8 +277,8 @@ a interface exibe fielmente as informações disponíveis e as lacunas.
 
 ## Operação
 
-- Deploy de frontend, backend e prompts em **develop**, sem mudar o principal
-  Claude ou seu fallback NVIDIA. Frontend tolera resultados antigos sem o bloco.
+- Deploy de frontend, backend e prompts em **develop**, sem mudar o provedor
+  de IA configurado nem o fallback. Frontend tolera resultados antigos sem o bloco.
 - Prompts v2 mantêm envelope `oneshift-prompts-v1` e comportamento legado quando
   não existe `decision_support`; cache de prompts pode levar 300s para atualizar.
 - Testes: `pytest app/tests/unit --no-cov`, testes HTTP sem banco/LLM, build e

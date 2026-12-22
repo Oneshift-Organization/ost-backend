@@ -149,9 +149,11 @@ async def main() -> None:
         total = 0
         skipped = 0
         for entry in CATALOG_SEED:
-            # `pop` altera `CATALOG_SEED`: rodar `main()` duas vezes no mesmo processo falha.
-            price = Decimal(entry.pop("price"))
-            merged = {**BASE_DEFAULTS, **entry}
+            # Cópia sem o preço: o `pop` direto alterava `CATALOG_SEED`, e rodar `main()`
+            # duas vezes no mesmo processo dava KeyError
+            linha = {chave: valor for chave, valor in entry.items() if chave != "price"}
+            price = Decimal(entry["price"])
+            merged = {**BASE_DEFAULTS, **linha}
             merged["price_per_unit"] = price
             merged["effective_date"] = now
 

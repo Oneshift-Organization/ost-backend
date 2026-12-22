@@ -1,7 +1,8 @@
 """`GET /v1/reports/billing-dashboard`: totais de custo para o dashboard.
 
 Soma o billing já ingerido de todos os relatórios do usuário, por provedor,
-por serviço e por mês, opcionalmente recortado por período `YYYY-MM`.
+por serviço e por mês, opcionalmente recortado por período `YYYY-MM`. Valores em
+USD: cada moeda da fatura é convertida antes de somar.
 """
 
 import re
@@ -64,6 +65,8 @@ async def billing_dashboard(
         cost_by_service=[_to_metric(m) for m in result.cost_by_service],
         monthly_trend=[_to_metric(m) for m in result.monthly_trend],
         total_cost=result.total_cost,
+        currency=result.currency,
+        currencies_without_rate=result.currencies_without_rate,
     )
 
 

@@ -1,3 +1,4 @@
+import json
 from types import SimpleNamespace
 from typing import Any, cast
 
@@ -104,3 +105,45 @@ async def test_resposta_cortada_pelo_limite_diz_que_foi_cortada() -> None:
     cast(Any, client)._client = SimpleNamespace(messages=Cortada())
     with pytest.raises(ValueError, match="truncated by the token limit"):
         await client.generate("Dados do Cliente (JSON):\n{}", ClaudeResponse)
+
+
+async def test_prompt_json_do_orchestrator_separa_estatico_em_system_com_cache() -> None:
+    fake_messages = FakeMessages()
+    client = ClaudeLLMClient(api_key="sk-ant-test", model="claude-sonnet-4-6")
+    cast(Any, client)._client = SimpleNamespace(messages=fake_messages)
+
+    prompt = json.dumps(
+        {
+            "instructions": ["Analise somente os valores existentes em billing_data."],
+            "mcp_prompts": [{"agent": "00", "content": "política"}],
+            "billing_data": {"source_provider": "aws", "total_spend": 10},
+            "output_schema": {"type": "object"},
+        },
+        ensure_ascii=False,
+    )
+
+    await client.generate(prompt, ClaudeResponse)
+
+    parameters = fake_messages.last_parameters
+    system = parameters["system"][0]
+    assert system["cache_control"] == {"type": "ephemeral"}
+    assert "output_schema" in system["text"]
+    assert "mcp_prompts" in system["text"]
+    assert "total_spend" not in system["text"]
+
+    user = parameters["messages"][0]["content"]
+    assert user.startswith("Dados do Cliente (JSON):")
+    corpo = json.loads(user.split("\n", 1)[1])
+    assert corpo == {"billing_data": {"source_provider": "aws", "total_spend": 10}}
+
+
+async def test_prompt_sem_marcador_nem_json_vai_inteiro_no_user() -> None:
+    fake_messages = FakeMessages()
+    client = ClaudeLLMClient(api_key="sk-ant-test", model="claude-sonnet-4-6")
+    cast(Any, client)._client = SimpleNamespace(messages=fake_messages)
+
+    await client.generate("texto livre", ClaudeResponse)
+
+    parameters = fake_messages.last_parameters
+    assert "system" not in parameters
+    assert parameters["messages"][0]["content"] == "texto livre"

@@ -75,6 +75,10 @@ RUN printf '%s\n' \
 # Copy application source
 COPY app/ ./app/
 COPY alembic.ini .
+# Rotinas agendadas (sync_prices, sync_fx, recalcular_ciclo_de_vida,
+# expurgar_analises): os CronJobs usam esta mesma imagem e rodam
+# `python scripts/<rotina>.py` a partir de /app, com PYTHONPATH=/app.
+COPY scripts/ ./scripts/
 
 # Usuário sem privilégio: um RCE na API não vira root no contêiner.
 RUN useradd --create-home --uid 10001 app

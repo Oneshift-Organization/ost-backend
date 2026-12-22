@@ -153,6 +153,10 @@ class Settings(BaseSettings):
 
     gemini_api_key: str = ""
     gemini_model: str = "gemini-2.5-flash"
+    # Modelo de reserva, chamado quando o principal esgota o 429, responde 404
+    # (aposentado) ou 5xx. Configurável porque o Google aposenta modelos com pouco
+    # aviso: confira a página de descontinuação antes de cada promoção.
+    gemini_fallback_model: str = "gemini-2.5-flash-lite"
 
     openrouter_api_key: str = ""
     openrouter_model: str = (
@@ -200,6 +204,12 @@ class Settings(BaseSettings):
     # os 10 minutos. O limite cobre um laço preso alguns segundos pelo cálculo.
     job_heartbeat_seconds: int = 30
     job_sem_sinal_minutes: int = 3
+    # Ingestão do billing e normalização do inventário também rodam em
+    # BackgroundTasks, sem sinal de vida. Parado em queued/processing além deste
+    # limite, o processo que fazia o trabalho morreu (deploy, OOM) e a varredura
+    # marca FAILED. Folgado porque um CSV grande leva minutos e um job vivo não pode
+    # ser encerrado no meio.
+    ingestion_job_timeout_minutes: int = 30
 
     # ── Precision Engine v3 — câmbio ────────────────────────────────────
     # Fallback usado quando `exchange_rates` não tem taxa para o par. Formato:

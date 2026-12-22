@@ -441,59 +441,38 @@ def log_llm_input_payload(
     flow: str,
     billing_data: dict,
 ) -> None:
-    """Registra no log o payload inteiro enviado ao modelo, para auditoria.
+    """Registra no log o resumo do payload enviado ao modelo, sem o conteúdo.
 
-    Recebe o payload já sem o detalhe da topologia (``compactar_topologia``).
+    Só metadados: fluxo, provedor, período, total, moeda, tamanho em bytes e as
+    chaves de primeiro nível. O payload em si é dado de billing do cliente e não
+    vai para o log. Na pipeline de análise ele fica gravado no job
+    (``analysis_jobs.llm_input_payload``), que é onde a auditoria procura.
     """
     source_provider = billing_data.get(
         "provedor_origem",
-        billing_data.get(
-            "source_provider",
-            "unknown",
-        ),
+        billing_data.get("source_provider", "unknown"),
     )
-
     billing_period = billing_data.get(
         "periodo_faturamento",
-        billing_data.get(
-            "billing_period",
-            "unknown",
-        ),
+        billing_data.get("billing_period", "unknown"),
     )
-
     total_spend = billing_data.get(
         "gasto_total",
-        billing_data.get(
-            "total_spend",
-            0,
-        ),
+        billing_data.get("total_spend", 0),
     )
-
     currency = billing_data.get(
         "moeda",
-        billing_data.get(
-            "currency",
-            "unknown",
-        ),
+        billing_data.get("currency", "unknown"),
     )
+    tamanho = len(json.dumps(billing_data, default=str, ensure_ascii=False).encode("utf-8"))
 
-    payload = json.dumps(
-        billing_data,
-        default=str,
-        indent=2,
-        ensure_ascii=False,
-    )
-
-    logger.warning(
-        "llm_input_payload flow=%s source=%s "
-        "period=%s total=%s %s bytes=%d\n"
-        "--- BEGIN LLM INPUT ---\n%s\n"
-        "--- END LLM INPUT ---",
+    logger.info(
+        "llm_input_payload flow=%s source=%s period=%s total=%s %s bytes=%d keys=%s",
         flow,
         source_provider,
         billing_period,
         total_spend,
         currency,
-        len(payload.encode("utf-8")),
-        payload,
+        tamanho,
+        ",".join(sorted(str(k) for k in billing_data)),
     )

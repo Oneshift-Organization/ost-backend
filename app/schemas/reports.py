@@ -1,4 +1,4 @@
-"""Respostas de `GET /v1/reports/billing-dashboard`. Valores na moeda da fatura."""
+"""Respostas de `GET /v1/reports/billing-dashboard`. Valores convertidos para `currency`."""
 
 from decimal import Decimal
 
@@ -15,7 +15,11 @@ class BillingMetricResponse(BaseModel):
 
 
 class BillingDashboardResponse(BaseModel):
-    """Custo por provedor, por serviço (top N) e por mês; `total_cost` soma os provedores."""
+    """Custo por provedor, por serviço (top N) e por mês; `total_cost` soma os provedores.
+
+    Todos os valores estão em `currency` (USD). Moedas da fatura sem taxa de câmbio
+    conhecida entram sem conversão e são listadas em `currencies_without_rate`.
+    """
 
     model_config = ConfigDict(frozen=True)
 
@@ -23,3 +27,5 @@ class BillingDashboardResponse(BaseModel):
     cost_by_service: list[BillingMetricResponse]
     monthly_trend: list[BillingMetricResponse]
     total_cost: Decimal
+    currency: str = "USD"
+    currencies_without_rate: list[str] = []

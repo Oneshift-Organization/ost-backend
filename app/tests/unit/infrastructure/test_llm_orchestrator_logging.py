@@ -102,7 +102,7 @@ class DummyMCPClient:
 
 
 @pytest.mark.asyncio
-async def test_generate_from_legacy_logs_payload_sent_to_llm(
+async def test_generate_from_legacy_logs_only_payload_metadata(
     caplog,
 ) -> None:
     llm_client = RecordingLLMClient()
@@ -120,7 +120,7 @@ async def test_generate_from_legacy_logs_payload_sent_to_llm(
     }
 
     with caplog.at_level(
-        logging.WARNING,
+        logging.INFO,
         logger="app.infrastructure.llm.orchestrator",
     ):
         await orchestrator.generate_from_legacy(
@@ -128,7 +128,12 @@ async def test_generate_from_legacy_logs_payload_sent_to_llm(
         )
 
     assert "llm_input_payload flow=legacy" in caplog.text
-    assert '"service_name": "Compute Engine"' in caplog.text
+    assert "source=gcp" in caplog.text
+    # Dado de billing do cliente não vai para o log
+    assert "Compute Engine" not in caplog.text
+    registros = [r for r in caplog.records if "llm_input_payload" in r.getMessage()]
+    assert registros
+    assert all(r.levelno == logging.INFO for r in registros)
 
 
 def test_log_llm_input_payload_supports_preview_flow(
@@ -146,7 +151,7 @@ def test_log_llm_input_payload_supports_preview_flow(
     }
 
     with caplog.at_level(
-        logging.WARNING,
+        logging.INFO,
         logger="app.infrastructure.llm.orchestrator",
     ):
         log_llm_input_payload(
@@ -155,7 +160,9 @@ def test_log_llm_input_payload_supports_preview_flow(
         )
 
     assert "llm_input_payload flow=preview" in caplog.text
-    assert '"project_id": "proj-001"' in caplog.text
+    assert "keys=billing_period,compute_pools,source_provider,total_spend" in caplog.text
+    assert "bytes=" in caplog.text
+    assert "proj-001" not in caplog.text
 
 
 @pytest.mark.asyncio

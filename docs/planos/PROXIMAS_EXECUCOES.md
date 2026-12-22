@@ -43,7 +43,7 @@
 | 16 | Ponto 1 do MCP: franquia das chaves da OCI | 20 versões de chave HSM grátis, depois US$ 0,5334 por versão por mês. Premissa: 1 chave da origem = 1 versão | nós | ✅ feito (develop `803f6a2`) |
 | 17 | Curadoria no develop | Fila: Kiro, Azure Bastion, EC2 - Other. Falta `CURADORES` no deploy do develop (Swagger dá 403) | usuário aprova; Luiz (infra) | código feito (DE-PARA e EC2 - Other, develop `803f6a2`); fila e CURADORES: decisão |
 | 18 | D2: critério do empacotador | Penalidade de desperdício sobre o custo pela fração ocupada (F1 a 52,41 no lugar de D2as_v5 a 25,18). Medir antes fração × máquina inteira | nós; a decisão é do usuário | medido (§5, item 18); decisão |
-| 33 | Ingestão e inventário presos em `processing` | Restart no meio da ingestão ou da normalização do inventário deixa o status ativo para sempre: só análise e Terraform têm sinal de vida e varredura. Etapa W1 do [`PLANO_WORKERS.md`](PLANO_WORKERS.md) | nós | a fazer |
+| 33 | Ingestão e inventário presos em `processing` | Restart no meio da ingestão ou da normalização do inventário deixa o status ativo para sempre: só análise e Terraform têm sinal de vida e varredura. Etapa W1 do [`PLANO_WORKERS.md`](PLANO_WORKERS.md) | nós | feito no hotfix, aguardando merge (`hotfix/correcoes-da-revisao`) |
 
 ## 3. Se não der: a apresentação do MVP não precisa disso
 

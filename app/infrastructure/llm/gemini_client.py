@@ -29,6 +29,9 @@ GEMINI_BASE_URL = "https://generativelanguage.googleapis.com/v1beta/models"
 _MAX_RETRIES = 5
 _HTTP_429 = 429  # Too Many Requests
 _BASE_DELAY = 15.0  # seconds
+_HTTP_5XX = 500
+# 429 esgotado e 404 (modelo aposentado) mudam de modelo; 5xx também.
+_TROCA_DE_MODELO = frozenset({_HTTP_429, 404})
 
 
 class GeminiLLMClient:
@@ -38,40 +41,50 @@ class GeminiLLMClient:
     as a single user message. Expects a valid JSON response matching
     the requested ``response_model``.
 
-    Retries on 429 (rate limit) with exponential backoff + jitter.
-    A fallback model (``gemini-1.5-flash``) is listed in ``models_to_try``, but
-    the current loop re-raises once the 429 retries run out (and on any other
-    HTTP error), so the fallback model is never actually called.
+    Retries on 429 (rate limit) with exponential backoff + jitter. Quando o
+    modelo principal esgota as novas tentativas do 429, responde 404 (modelo
+    aposentado ou inexistente) ou erro 5xx, a mesma chamada vai para o modelo de
+    reserva (``GEMINI_FALLBACK_MODEL``, cota própria). Erros de requisição ou de
+    credencial (400, 401, 403) sobem na hora: trocar de modelo não resolve.
+
+    A chave vai no cabeçalho ``x-goog-api-key``, nunca na URL: a URL aparece na
+    mensagem de ``httpx.HTTPStatusError`` e nos logs do httpx.
     """
 
-    def __init__(self, api_key: str | None = None, model: str | None = None) -> None:
+    def __init__(
+        self,
+        api_key: str | None = None,
+        model: str | None = None,
+        fallback_model: str | None = None,
+    ) -> None:
         settings = get_settings()
         self._api_key = api_key or settings.gemini_api_key
         self._model = model or settings.gemini_model
-        self._fallback_model = "gemini-1.5-flash"
+        self._fallback_model = fallback_model or settings.gemini_fallback_model
 
     async def generate(self, prompt: str, response_model: type[BaseModel]) -> BaseModel:
         """Envia o prompt e valida o JSON da resposta em ``response_model``.
 
-        Levanta ``httpx.HTTPStatusError`` quando a API responde erro (429 depois das
-        novas tentativas) e ``ValueError`` quando a geração veio cortada ou sem JSON.
+        Levanta ``httpx.HTTPStatusError`` quando a API responde erro em todos os
+        modelos tentados (ou na hora, para 400/401/403) e ``ValueError`` quando a
+        geração veio cortada ou sem JSON.
         """
         models_to_try = (
             [self._model, self._fallback_model]
             if self._model != self._fallback_model
             else [self._model]
         )
+        headers = {"x-goog-api-key": self._api_key}
+        payload = self._build_payload(prompt)
         last_exc: Exception | None = None
 
         for model_name in models_to_try:
-            last_exc = None
-            url = f"{GEMINI_BASE_URL}/{model_name}:generateContent?key={self._api_key}"
-            payload = self._build_payload(prompt)
+            url = f"{GEMINI_BASE_URL}/{model_name}:generateContent"
 
             for attempt in range(_MAX_RETRIES + 1):
                 try:
                     async with httpx.AsyncClient(timeout=120.0) as client:
-                        resp = await client.post(url, json=payload)
+                        resp = await client.post(url, json=payload, headers=headers)
                         resp.raise_for_status()
                         data = resp.json()
 
@@ -80,7 +93,8 @@ class GeminiLLMClient:
                     return response_model(**raw)
                 except httpx.HTTPStatusError as exc:
                     last_exc = exc
-                    if exc.response.status_code == _HTTP_429 and attempt < _MAX_RETRIES:
+                    status = exc.response.status_code
+                    if status == _HTTP_429 and attempt < _MAX_RETRIES:
                         # Jitter para espalhar as novas tentativas; não é uso criptográfico.
                         delay = _BASE_DELAY * (2 ** attempt) + random.uniform(0, 5)  # noqa: S311
                         if attempt == 0 and model_name != self._model:
@@ -89,13 +103,14 @@ class GeminiLLMClient:
                             )
                         await asyncio.sleep(delay)
                         continue
-                    if exc.response.status_code == _HTTP_429:
-                        logger.warning(
-                            "rate_limit_429 exhausted on %s after %d retries",
-                            model_name,
-                            _MAX_RETRIES + 1,
-                        )
-                    raise
+                    if status not in _TROCA_DE_MODELO and status < _HTTP_5XX:
+                        raise
+                    logger.warning(
+                        "gemini_model_failed model=%s status=%d, trying next model",
+                        model_name,
+                        status,
+                    )
+                    break
 
         raise cast("Exception", last_exc)
 

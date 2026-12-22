@@ -41,7 +41,8 @@ class OpenRouterLLMClient:
     """LLM client that calls OpenRouter Chat Completions API via raw HTTP.
 
     Falls back through high-capacity free models on repeated failures.
-    Retries with exponential backoff + jitter on 429 rate-limits.
+    Retries with exponential backoff + jitter on 429 rate-limits; qualquer outro
+    erro HTTP (401, 404, 5xx) ou resposta inválida passa direto ao próximo modelo.
     """
 
     def __init__(self, api_key: str | None = None, model: str | None = None) -> None:
@@ -85,11 +86,13 @@ class OpenRouterLLMClient:
                         )
                         await asyncio.sleep(delay)
                         continue
+                    # Sem nova tentativa no mesmo modelo: vai para o próximo da lista
                     logger.warning(
                         "openrouter_non_retryable model=%s status=%d",
                         model,
                         exc.response.status_code,
                     )
+                    break
                 except Exception as exc:
                     last_exc = exc
                     logger.warning("openrouter_fallback model=%s error=%s", model, exc)

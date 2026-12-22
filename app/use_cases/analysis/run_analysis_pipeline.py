@@ -912,6 +912,19 @@ def assinatura_da_narrativa(payload: Mapping[str, Any]) -> str:
     return hashlib.sha256(json.dumps(citado, sort_keys=True, default=str).encode()).hexdigest()
 
 
+# O motivo vai para a tela do cliente: curto e sem stack (o detalhe fica no log).
+_MAX_MOTIVO_DA_FALHA = 500
+
+
+def motivo_da_falha(exc: BaseException) -> str:
+    """Texto da falha para `analysis_jobs.error`: a mensagem da exceção, até 500 caracteres.
+
+    Exceção sem mensagem vira o nome do tipo, para o campo nunca ficar vazio.
+    """
+    texto = str(exc).strip() or type(exc).__name__
+    return texto[:_MAX_MOTIVO_DA_FALHA]
+
+
 class RunAnalysisPipelineUseCase:
     """Orquestra a pipeline de análise em background.
 
@@ -1111,6 +1124,8 @@ class RunAnalysisPipelineUseCase:
                 llm_input=llm_input,
             )
         except Exception as exc:
-            job.mark_failed(str(exc))
+            job.mark_failed(motivo_da_falha(exc))
 
+        # Com a sessão abortada por erro de banco, esta gravação levanta; quem chama
+        # faz o rollback e grava o FAILED com o motivo que ficou na entidade.
         await self._job_repo.update(job)

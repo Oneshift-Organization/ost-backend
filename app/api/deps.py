@@ -197,7 +197,9 @@ def _list_billing_items_uc(session: DbSession) -> ListBillingItemsUseCase:
 
 
 def _generate_billing_dashboard_uc(session: DbSession) -> GenerateBillingDashboardUseCase:
-    return GenerateBillingDashboardUseCase(PgBillingDashboardRepository(session))
+    return GenerateBillingDashboardUseCase(
+        PgBillingDashboardRepository(session), PgExchangeRateRepository(session)
+    )
 
 
 UploadBillingFileUC = Annotated[UploadBillingFileUseCase, Depends(_upload_billing_file_uc)]

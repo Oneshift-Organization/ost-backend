@@ -9,7 +9,7 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from decimal import Decimal
 
-from sqlalchemy import select
+from sqlalchemy import literal_column, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -146,9 +146,11 @@ class PgCloudSkuRepository(ICloudSkuRepository):
                     "collected_at": stmt.excluded.collected_at,
                 },
             )
+            # rowcount é 1 tanto no INSERT quanto no UPDATE e não separa os dois. A
+            # linha recém-inserida tem `xmax = 0`; a atualizada, não.
+            stmt = stmt.returning(literal_column("(xmax = 0)").label("inserido"))
             result = await self._session.execute(stmt)
-            # No Postgres o upsert devolve rowcount 1 tanto no INSERT quanto no UPDATE.
-            if result.rowcount == 1:  # type: ignore[attr-defined]
+            if result.scalar_one():
                 inserted += 1
             else:
                 updated += 1

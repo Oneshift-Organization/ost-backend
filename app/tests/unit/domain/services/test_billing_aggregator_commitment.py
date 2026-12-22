@@ -163,3 +163,37 @@ async def test_compute_commitment_is_separated_from_database_reservations() -> N
     assert res.auxiliary.commitment == Decimal("8278.88")
     assert res.auxiliary.commitment_compute == Decimal("8278.88")
     assert res.auxiliary.database == Decimal("550.56")
+
+
+@pytest.mark.asyncio
+async def test_minutos_viram_horas_antes_de_somar_capacidade() -> None:
+    """Linha por vCPU cobrada em minutos: 87.600 minutos são 1.460 horas, 2 vCPU.
+
+    Antes, o minuto contava como hora e o pool saía com 120 vCPU (60 vezes mais)."""
+    agg = BillingAggregator()
+    res = await agg.aggregate(
+        [
+            _line(
+                component_type="core",
+                cost="730",
+                usage_amount="87600",
+                usage_unit="minutes",
+                usage_type="N2 Instance Core running in Americas",
+                project_id="gcp-proj",
+            )
+        ],
+        "gcp",
+    )
+    assert len(res.pools) == 1
+    assert res.pools[0].capacity.vcpus == Decimal("2")
+
+
+@pytest.mark.asyncio
+async def test_instancia_em_minutos_expande_pelo_shape_em_horas() -> None:
+    """Instância-hora em minutos (m7g.2xlarge = 8 vCPU): 43.800 min = 730 h = 1 instância."""
+    agg = BillingAggregator()
+    res = await agg.aggregate(
+        [_line(component_type="core", cost="100", usage_amount="43800", usage_unit="Minutes")],
+        "aws",
+    )
+    assert res.pools[0].capacity.vcpus == Decimal("8")

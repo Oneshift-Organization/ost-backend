@@ -2,8 +2,6 @@
 #    uv pip compile requirements.in --python-version 3.12 --python-platform x86_64-unknown-linux-gnu -o requirements.txt
 alembic==1.20.1
     # via -r requirements.in
-amqp==5.4.1
-    # via kombu
 annotated-doc==0.0.5
     # via fastapi
 annotated-types==0.8.0
@@ -20,10 +18,6 @@ anyio==4.15.1
     #   watchfiles
 asyncpg==0.32.0
     # via -r requirements.in
-billiard==4.3.1
-    # via celery
-celery==5.6.3
-    # via -r requirements.in
 certifi==2026.10.23
     # via
     #   httpcore
@@ -33,18 +27,7 @@ cffi==2.1.1
 charset-normalizer==3.5.2
     # via reportlab
 click==8.5.0
-    # via
-    #   celery
-    #   click-didyoumean
-    #   click-plugins
-    #   click-repl
-    #   uvicorn
-click-didyoumean==0.3.1
-    # via celery
-click-plugins==1.1.1.2
-    # via celery
-click-repl==0.4.1
-    # via celery
+    # via uvicorn
 cryptography==50.0.2
     # via
     #   -r requirements.in
@@ -85,8 +68,6 @@ jiter==0.18.0
     # via
     #   anthropic
     #   openai
-kombu==5.6.2
-    # via celery
 mako==1.4.3
     # via alembic
 markupsafe==3.0.4
@@ -106,17 +87,13 @@ opentelemetry-api==1.45.1
     #   anthropic
     #   fastapi
 packaging==26.3
-    # via
-    #   kombu
-    #   pandera
+    # via pandera
 pandas==3.1.0
     # via -r requirements.in
 pandera==0.35.0
     # via -r requirements.in
 pillow==13.0.0
     # via reportlab
-prompt-toolkit==3.0.53
-    # via click-repl
 pyarrow==26.0.0
     # via -r requirements.in
 pycparser==3.12
@@ -136,9 +113,7 @@ pydantic-settings==2.16.2
 pyjwt==2.15.1
     # via -r requirements.in
 python-dateutil==3.0.0
-    # via
-    #   celery
-    #   pandas
+    # via pandas
 python-dotenv==1.2.4
     # via
     #   pydantic-settings
@@ -178,7 +153,6 @@ typing-extensions==4.16.0
     #   alembic
     #   anthropic
     #   anyio
-    #   click-repl
     #   fastapi
     #   httpx2
     #   openai
@@ -200,23 +174,12 @@ typing-inspection==0.4.4
     #   pydantic
     #   pydantic-settings
 tzdata==2026.6
-    # via
-    #   kombu
-    #   python-dateutil
-tzlocal==5.4.5
-    # via celery
+    # via python-dateutil
 uvicorn==0.54.0
     # via -r requirements.in
 uvloop==0.23.0
     # via uvicorn
-vine==5.1.0
-    # via
-    #   amqp
-    #   celery
-    #   kombu
 watchfiles==1.3.0
     # via uvicorn
-wcwidth==0.9.4
-    # via prompt-toolkit
 websockets==17.3
     # via uvicorn

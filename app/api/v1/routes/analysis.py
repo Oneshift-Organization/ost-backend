@@ -40,6 +40,7 @@ from app.domain.analysis import MigrationContext
 from app.domain.entities.analysis_job import (
     ACTIVE_STATUSES,
     AnalysisJob,
+    AnalysisStatus,
     DispStatus,
     agora_utc,
 )
@@ -110,6 +111,7 @@ from app.use_cases.analysis.payload_do_agente import PayloadDoAgenteError
 from app.use_cases.analysis.run_analysis_pipeline import (
     RunAnalysisPipelineUseCase,
     build_pipeline_llm_input_payload,
+    motivo_da_falha,
     serialize_as_legacy,
 )
 from app.use_cases.analysis.topologia_no_payload import (
@@ -298,17 +300,22 @@ async def list_analysis_jobs(
     session: DbSession,
     limit: int = 50,
     incluir_depreciadas: bool = False,
+    offset: int = 0,
 ) -> list[AnalysisJobSummary]:
     """Depreciadas ficam de fora por default.
 
     É o que faz o `PUT .../disp-status` parecer exclusão para o usuário sem ser
     uma. `incluir_depreciadas=true` existe para uma tela de lixeira, se houver.
+    `offset` pula as N primeiras linhas (uma por billing, mais recente primeiro):
+    com `limit` até 100, é o que deixa a tela chegar às análises mais antigas.
     """
     if limit < 1 or limit > _MAX_ANALYSES_PER_PAGE:
         raise HTTPException(
             status.HTTP_422_UNPROCESSABLE_ENTITY,
             f"limit must be 1..{_MAX_ANALYSES_PER_PAGE}",
         )
+    if offset < 0:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "offset must be >= 0")
 
     user_uuid = UUID(user.sub)
     # Uma linha por billing (domain/services/analise_vigente): primeiro as revisões,
@@ -335,11 +342,14 @@ async def list_analysis_jobs(
                     AnalysisJobModel.user_id == user_uuid,
                     BillingReportModel.user_id == user_uuid,
                 )
+                # Ordem fixa na entrada: a ordenação por atividade é estável, então
+                # empates saem sempre na mesma ordem e as páginas não se sobrepõem
+                .order_by(AnalysisJobModel.created_at.desc(), AnalysisJobModel.job_id)
             )
         ).all()
     ]
     por_billing = analises_por_billing(revisoes, incluir_depreciadas=incluir_depreciadas)[
-        :limit
+        offset : offset + limit
     ]
     reanalises = {a.vigente.job_id: a.reanalise for a in por_billing}
     ordem = {a.vigente.job_id: i for i, a in enumerate(por_billing)}
@@ -394,6 +404,7 @@ async def list_analysis_jobs(
                     decision_score_upper_bound=decision_score.get("upper_bound"),
                     decision_score_value=decision_score.get("value"),
                     decision_score_method=decision_score.get("assessment_method"),
+                    disp_status=job.disp_status,
                     error=job.error,
                     created_at=job.created_at,
                     diagnostico_de_entrada=_diagnostico_de_entrada(
@@ -558,6 +569,32 @@ async def _validar_inventario(
         await payload_do_agente_uc(session).validar_inventario(user_id, report_id, inventory_id)
     except PayloadDoAgenteError as e:
         raise erro_do_payload(e) from e
+
+
+async def _exigir_report_do_usuario(
+    session: AsyncSession, user_id: UUID, report_id: UUID
+) -> None:
+    """404 `REPORT_NAO_ENCONTRADO` se o billing não existe ou é de outro usuário.
+
+    Antes de criar o job: sem isto, um `report_id` alheio ou inexistente virava um
+    job que só falhava na pipeline. 404, e não 403, pela mesma política do resto da
+    API: não confirmar que o recurso de outro usuário existe.
+    """
+    existe = (
+        await session.execute(
+            select(BillingReportModel.id).where(
+                BillingReportModel.id == report_id,
+                BillingReportModel.user_id == user_id,
+            )
+        )
+    ).first()
+    if existe is None:
+        raise _erro(
+            status.HTTP_404_NOT_FOUND,
+            "REPORT_NAO_ENCONTRADO",
+            f"billing {report_id} não existe para este usuário",
+            retryable=False,
+        )
 
 
 @router.get(
@@ -753,10 +790,19 @@ async def _run_analysis_pipeline(
             )
             await session.commit()
             logger.info("pipeline_completed job_id=%s", job_id)
-        except Exception:
+        except Exception as exc:
+            # Sessão possivelmente abortada (erro de banco no meio da pipeline): o
+            # rollback abre uma transação nova, e o FAILED é gravado nela.
             await session.rollback()
             logger.exception("pipeline_failed job_id=%s", job_id)
-            job.mark_failed("unexpected pipeline error")
+            # O caso de uso já marca o motivo antes de tentar gravar; se a gravação
+            # dele falhou (sessão abortada), o motivo real continua na entidade.
+            motivo = (
+                job.error
+                if job.status == AnalysisStatus.FAILED and job.error
+                else motivo_da_falha(exc)
+            )
+            job.mark_failed(motivo)
             await job_repo.update(job)
             await session.commit()
             logger.info(
@@ -787,9 +833,11 @@ async def start_analysis(
     job em vez de criar outro (o índice único parcial garante isso também sob
     concorrência). Com `options.inventory_id`, o inventário é validado antes
     (mesmo usuário, processado, mesma nuvem). `nova_narrativa=false` reaproveita
-    a narrativa anterior quando os números não mudaram.
+    a narrativa anterior quando os números não mudaram. 404
+    `REPORT_NAO_ENCONTRADO` se o billing não existe para o usuário.
     """
     user_uuid = UUID(user.sub)
+    await _exigir_report_do_usuario(session, user_uuid, report_id)
     inventory_id = options.inventory_id if options else None
     if inventory_id is not None:
         # Antes da idempotência: um id inválido não é engolido por um job ativo.
@@ -995,8 +1043,9 @@ async def direct_analysis(
 ) -> AnalysisV2Response:
     """Legado: envia ao LLM um JSON de workloads já pronto e devolve a resposta.
 
-    Síncrono e sem persistência. Os números vêm do corpo enviado pelo cliente e
-    da resposta do modelo; esta rota não aplica a autoridade do backend. 502 se
+    Síncrono e sem persistência. Os preços vêm do corpo enviado pelo cliente; o
+    orquestrador monta o `decision_support` a partir deles e impõe a decisão e a
+    autoridade do backend sobre a resposta do modelo (`impose_decision`). 502 se
     o LLM falhar.
     """
     billing_data = {
@@ -1131,8 +1180,9 @@ async def _run_legacy_analysis_pipeline(
 ) -> None:
     """BackgroundTask do caminho legado: serializa o contexto e grava a resposta do LLM.
 
-    Diferente da pipeline principal, grava a saída do modelo sem passar pela
-    autoridade do backend.
+    O payload legado tem `workloads`, então o orquestrador anexa o
+    `decision_support` e impõe a autoridade do backend (`impose_decision`), com o
+    resumo montado dos preços dos workloads, não o da pipeline principal.
     """
     logger.info(
         "legacy_pipeline_started job_id=%s",
@@ -1241,8 +1291,10 @@ async def legacy_start_analysis(
 ) -> AnalysisJobResponse:
     """Legado: cria um job e roda a análise no formato antigo de workloads; 202.
 
-    Sem a idempotência de `POST /start/{report_id}`: não procura job ativo.
+    Sem a idempotência de `POST /start/{report_id}`: não procura job ativo. 404
+    `REPORT_NAO_ENCONTRADO` se o billing não é do usuário.
     """
+    await _exigir_report_do_usuario(session, UUID(user.sub), report_id)
     job = AnalysisJob(
         job_id=uuid4(),
         user_id=UUID(user.sub),

@@ -67,6 +67,12 @@ from app.use_cases.institutions import (
     PublishAnalysisUseCase,
 )
 
+_CODIGOS_DE_ERRO: tuple[tuple[type[Exception], int], ...] = (
+    (NotFoundError, 404),
+    (ForbiddenError, 403),
+    (ConflictError, 409),
+)
+
 
 class InstitutionRoute(APIRoute):
     """Rota que traduz os erros de domínio para HTTP e proíbe cache da resposta.
@@ -86,8 +92,10 @@ class InstitutionRoute(APIRoute):
             try:
                 response = await original(request)
             except (NotFoundError, ForbiddenError, ConflictError) as exc:
-                codes = {NotFoundError: 404, ForbiddenError: 403, ConflictError: 409}
-                raise HTTPException(status_code=codes[type(exc)], detail=str(exc)) from exc
+                # isinstance, não o tipo exato: uma subclasse do erro de domínio
+                # também é traduzida, em vez de virar KeyError e 500
+                codigo = next(c for tipo, c in _CODIGOS_DE_ERRO if isinstance(exc, tipo))
+                raise HTTPException(status_code=codigo, detail=str(exc)) from exc
             response.headers["Cache-Control"] = "no-store"
             return response
 

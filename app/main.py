@@ -2,9 +2,9 @@
 
 Monta o app FastAPI: docs/OpenAPI, CORS, captura de erro interno e as rotas
 `/v1`. O `lifespan` também liga as varreduras periódicas que encerram jobs
-órfãos. Análise e geração de Terraform rodam em `BackgroundTasks` no próprio
-processo web (sem fila no MVP), então um restart deixa jobs ativos sem dono, e
-são essas varreduras que os encerram.
+órfãos. Ingestão, inventário, análise e geração de Terraform rodam em
+`BackgroundTasks` no próprio processo web (sem fila no MVP), então um restart deixa
+jobs ativos sem dono, e são essas varreduras que os encerram.
 """
 
 import asyncio
@@ -23,6 +23,8 @@ from app.core.config import get_settings
 from app.core.logging import configure_logging, get_logger
 from app.domain.entities.agent_snapshot import agora
 from app.domain.entities.analysis_job import agora_utc
+from app.infrastructure.database.models.billing_reports import BillingReportModel
+from app.infrastructure.database.models.inventory import InventoryModel
 from app.infrastructure.database.models.terraform_generation_job import (
     TerraformGenerationJobModel,
 )
@@ -89,6 +91,42 @@ async def _expirar_geracoes_travadas() -> int:
         return int(resultado.rowcount or 0)
 
 
+_MENSAGEM_DE_ENVIO_INTERROMPIDO = (
+    "processamento interrompido por reinício do servidor; envie o arquivo de novo"
+)
+
+
+async def _expirar_envios_travados() -> int:
+    """Encerra ingestões de billing e inventários presos em queued/processing.
+
+    Os dois rodam em BackgroundTasks sem sinal de vida: um restart no meio deixava o
+    status ativo para sempre e a tela esperando. Passado o limite desde a última
+    mudança de estado (`updated_at`), o job é marcado `failed` com a mensagem que
+    manda reenviar. O limite é folgado (`INGESTION_JOB_TIMEOUT_MINUTES`) para não
+    encerrar um arquivo grande ainda em processamento.
+    """
+    settings = get_settings()
+    limite = agora_utc() - timedelta(minutes=settings.ingestion_job_timeout_minutes)
+    total = 0
+    async with get_sessionmaker()() as session:
+        for modelo in (BillingReportModel, InventoryModel):
+            resultado = await session.execute(
+                update(modelo)
+                .where(
+                    modelo.status.in_(("queued", "processing")),
+                    func.coalesce(modelo.updated_at, modelo.created_at) < limite,
+                )
+                .values(
+                    status="failed",
+                    error_message=_MENSAGEM_DE_ENVIO_INTERROMPIDO,
+                    updated_at=agora_utc(),
+                )
+            )
+            total += int(resultado.rowcount or 0)
+        await session.commit()
+    return total
+
+
 async def _expurgar_snapshots_do_agente() -> int:
     """Apaga snapshots do agente vencidos há mais que a retenção e sem envio.
 
@@ -113,7 +151,7 @@ _INTERVALO_DA_VARREDURA_SEGUNDOS = 60
 
 
 async def _varrer_jobs_travados() -> None:
-    """Uma passada dos reapers (análise, Terraform e snapshots).
+    """Uma passada dos reapers (análise, Terraform, ingestão e inventário, snapshots).
 
     Nunca levanta: a varredura não pode derrubar o startup nem matar o laço
     periódico.
@@ -131,6 +169,12 @@ async def _varrer_jobs_travados() -> None:
             log.warning("geracoes_terraform_expiradas", quantidade=geracoes)
     except Exception:
         log.exception("reaper_terraform_falhou")
+    try:
+        envios = await _expirar_envios_travados()
+        if envios:
+            log.warning("envios_travados_expirados", quantidade=envios)
+    except Exception:
+        log.exception("reaper_envios_falhou")
     try:
         snapshots = await _expurgar_snapshots_do_agente()
         if snapshots:

@@ -10,10 +10,10 @@ Regras técnicas inegociáveis e estrutura de pastas do backend.
 
 | Camada | Tecnologia | Versão |
 |---|---|---|
-| Linguagem | Python | **3.12** (compatível com 3.14; venv atual roda 3.14.4) |
+| Linguagem | Python | **3.12** (a imagem usa `python:3.12-slim`) |
 | Framework HTTP | FastAPI | 0.111 |
 | ASGI server (dev) | Uvicorn | 0.30 |
-| ASGI server (prod) | Gunicorn + UvicornWorker | 22+ |
+| ASGI server (prod) | Uvicorn (um processo por pod; escala por réplica) | 0.30+ |
 | ORM | SQLAlchemy async | 2.0 |
 | Migrations | Alembic | 1.13 |
 | Driver PG | asyncpg | 0.29 |
@@ -22,13 +22,12 @@ Regras técnicas inegociáveis e estrutura de pastas do backend.
 | DataFrame engine | Pandas | 2.2 |
 | Auth | PyJWT[crypto] (Supabase JWKS) | 2.8 |
 | Logs | structlog | 24.1 |
-| Mensageria (pós-MVP) | Celery + RabbitMQ AMQP | 5.4 / 3.13 |
-| Database | PostgreSQL | **16** (instância dev em OCI compartilhada; **não rodar local**) |
+| Jobs em segundo plano | FastAPI `BackgroundTasks` (worker com fila proposto em [`PLANO_WORKERS.md`](planos/PLANO_WORKERS.md)) | — |
+| Database | PostgreSQL | **16** (local em contêiner com podman; dev e produção no cluster) |
 | Test runner | pytest + pytest-asyncio | 8 / 0.23 |
 
-> A versão "alvo" do `pyproject.toml` é `python_requires = ">=3.12"`; `mypy`
-> roda em `python_version = "3.12"` (strict). O venv atual usa 3.14.4 — ver
-> [`dev-setup.md`](dev-setup.md) para recriar.
+> O `pyproject.toml` exige `python_requires = ">=3.12"`. Setup local em
+> [`dev-setup.md`](dev-setup.md).
 
 ## Clean Architecture — regra de dependência
 
@@ -58,7 +57,7 @@ api/  +  infrastructure/   →   use_cases/   →   domain/
   em `detector.PARSERS`. Ver [`parsers.md`](parsers.md).
 - [`infrastructure/cloud_clients/`](../app/infrastructure/) (DIFERIDO no MVP)
   implementará `IBillingClient` por provedor — reativar pós-MVP junto com
-  Celery + cloud-credentials Fernet.
+  a fila de jobs ([`PLANO_WORKERS.md`](planos/PLANO_WORKERS.md)) e as credenciais cifradas com Fernet.
 - [`schemas/`](../app/schemas/) (Pydantic) é a **borda HTTP** — **nunca** cruza
   para `domain/`; conversão acontece no use case ou na rota.
 - [`api/deps.py`](../app/api/deps.py) monta os use cases via
@@ -72,10 +71,9 @@ app/
 ├── api/
 │   ├── deps.py             # DI: DbSession, CurrentUser, *UC types
 │   └── v1/
-│       ├── router.py       # /v1 prefix; inclui billing + health
-│       └── routes/
-│           ├── billing.py  # /v1/billing-files*
-│           └── health.py   # /v1/health
+│       ├── router.py       # prefixo /v1; inclui todos os routers
+│       └── routes/         # um arquivo por recurso (billing, analyses, inventories,
+│                           #   terraform, agent, institutions, curadoria, reports, health...)
 ├── core/
 │   ├── config.py           # pydantic-settings (lê .env.dev)
 │   ├── security.py         # verify_jwt (Supabase JWKS, RS256)
@@ -126,9 +124,9 @@ app/
 │   └── billing.py          # *Request / *Response
 ├── main.py                 # create_app() + CORS + lifespan
 └── tests/
-    ├── unit/               # rápidos, sem I/O (214)
-    ├── integration/        # pipeline inteira sobre CSVs reais versionados (27
-    │                       #   gates). Pulam sem Postgres; no CI um skip é FALHA
+    ├── unit/               # rápidos, sem I/O
+    ├── integration/        # pipeline inteira sobre CSVs reais versionados (gates).
+    │                       #   Pulam sem Postgres; no CI um skip é FALHA
     └── fixtures/
 ```
 
@@ -136,8 +134,9 @@ app/
 funções/dataclasses puras — recebem dados e devolvem dados. Quem faz I/O é o use
 case, que os injeta. É o que permite testá-los sem banco e sem LLM.
 
-Pós-MVP, ressuscitar `infrastructure/cloud_clients/<provider>/` e
-`infrastructure/messaging/` (Celery tasks + DLX).
+Pós-MVP, ressuscitar `infrastructure/cloud_clients/<provider>/`. Para os jobs em
+segundo plano, o caminho proposto é o worker com fila no Postgres
+([`PLANO_WORKERS.md`](planos/PLANO_WORKERS.md)).
 
 ## Banco de dados
 
@@ -220,8 +219,9 @@ Pós-MVP, ressuscitar `infrastructure/cloud_clients/<provider>/` e
 ## Qualidade
 
 - **Ruff** (lint + format) — config em [`pyproject.toml`](../pyproject.toml).
-- **mypy strict** em `app/` (exceto migrations).
-- **Cobertura ≥ 80%** em `domain/` e `use_cases/` é gate de merge.
+- **mypy strict** configurado no `pyproject.toml` (rodar local; a esteira não roda).
+- **Cobertura ≥ 80%** em `domain/` e `use_cases/` é a meta; a esteira roda os testes
+  com `--no-cov` e não mede.
 - **EquivalenceMatcher** (domain service) com 100% de cobertura — testes unitários
   em `app/tests/unit/domain/services/`.
 - **TDD obrigatório** para: cálculo de billing, equivalências cross-cloud,
@@ -230,31 +230,48 @@ Pós-MVP, ressuscitar `infrastructure/cloud_clients/<provider>/` e
 
 ## Segurança / Secrets
 
-- `detect-secrets` no pre-commit bloqueia hardcoded credentials — **nunca**
+- **Gitleaks** no pre-commit e na esteira bloqueia credencial no código — **nunca**
   bypassar com `--no-verify`.
 - `.env*` no `.gitignore` raiz; nunca commitar.
-- Produção: HashiCorp Vault injeta env vars no container.
+- Produção: as variáveis vêm de Secrets do Kubernetes, cifrados com SOPS no
+  repositório de infraestrutura.
 - `SUPABASE_SERVICE_ROLE_KEY` apenas backend; `SUPABASE_ANON_KEY` pode ser
   pública.
-- `APP_ENV=production` desabilita `/docs`, `/redoc` e `/openapi.json`.
+- `DOCS_ENABLED` liga ou desliga `/docs`, `/redoc` e `/openapi.json` (ligado por
+  padrão em todos os ambientes; o time do agente consome o contrato daqui).
 - Logs JSON via structlog com `X-Request-ID` para correlação.
 
-## Docker (pós-MVP)
+## Docker
 
-- Multi-stage: `base` → `development` → `builder` → `production`.
+- Multi-stage ([`Dockerfile`](../Dockerfile)): `builder` (dependências) → `terraform`
+  (binário e mirror offline dos providers) → `runtime`.
 - Base: `python:3.12-slim`. **Nunca `alpine`** — `musl libc` quebra `asyncpg`.
-- Layer cache: `COPY requirements.txt` antes de `COPY . .`.
-- Usuário não-root `appuser` UID/GID **1001**.
-- `HEALTHCHECK` aponta para `/v1/health` (que valida DB).
-- Prod: `gunicorn --worker-class uvicorn.workers.UvicornWorker --workers 2 --timeout 120 --graceful-timeout 30`.
-- PostgreSQL **não** é container local em dev — usa OCI compartilhado.
+- Layer cache: `COPY requirements.txt` antes do código.
+- A imagem leva `app/`, `alembic.ini` e `scripts/` (as rotinas agendadas rodam com
+  a mesma imagem).
+- Usuário sem privilégio, UID **10001**.
+- Comando: `uvicorn app.main:app --host 0.0.0.0 --port 8000`, um processo por pod.
+- PostgreSQL local roda em contêiner (podman); dev e produção usam o do cluster.
 
-## CI/CD (pós-MVP)
+## CI/CD
 
-- CI: ruff → mypy → pytest cov ≥ 80% → SonarQube → Semgrep → docker build → Trivy.
-- CD: `develop` → `api-dev.oneshift.com.br`; `main` → `api.oneshift.com.br`.
-- Estratégia: **Blue/Green** com smoke test antes de cutover.
-- Branch protection: `develop` exige 1 aprovação; `main` exige 2.
+Esteira em [`.github/workflows/devsecops.yml`](../.github/workflows/devsecops.yml),
+em push e PR para `develop` e `main`:
+
+1. Segredos (Gitleaks)
+2. SAST (Semgrep)
+3. Build, `pip-audit` informativo, Ruff bloqueante (`ruff check app scripts`) e
+   testes unitários; 3b. testes de integração contra Postgres 16 com migrations e seeds
+4. SCA (Trivy no filesystem, gate HIGH/CRITICAL)
+5. Build da imagem, push no GHCR e assinatura Cosign keyless
+6. Scan da imagem (Trivy)
+7. Homologação com DAST (ZAP), ambiente `staging`
+8. Aprovação manual e produção (só em push na `main`): cria a tag `main-<timestamp>-<sha>`
+   que o Flux do cluster acompanha
+
+Dev (`api-dev.oneshift.com.br`) acompanha as imagens da `develop`; produção
+(`api.oneshift.com.br`), as tags da `main`. A troca de versão é feita pelo Flux,
+sem Blue/Green.
 
 ## Proibições absolutas
 

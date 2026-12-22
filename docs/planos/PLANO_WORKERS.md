@@ -50,8 +50,9 @@ do develop ficou parado em 14/10 por isso (item 31).
 
 1. **Restart mata o job.** Deploy, OOM ou escala para baixo encerram o processo no
    meio da execução. Análise e Terraform têm o sinal de vida e a varredura, então o
-   usuário vê FAILED em até 3 minutos e reanalisa (item 26). **Ingestão e
-   inventário não têm**: ficam em `processing` para sempre e a tela espera sem fim.
+   usuário vê FAILED em até 3 minutos e reanalisa (item 26). Ingestão e inventário
+   ficavam em `processing` para sempre; a W1 (no hotfix) os encerra pela varredura
+   depois de 30 minutos, sem sinal de vida.
 2. **O job disputa a CPU da API.** Parsing de CSV, Pandas, empacotamento e
    `terraform fmt` rodam no mesmo processo que responde às requisições. O Terraform
    e a normalização do inventário já precisaram de `asyncio.to_thread` para não
@@ -66,8 +67,10 @@ do develop ficou parado em 14/10 por isso (item 31).
    mesmo processo. Qualquer worker separado precisa achar o arquivo em outro lugar:
    este é o ponto que mais muda o desenho (§5.3).
 6. **Rotinas sem agendamento.** Preço e câmbio envelhecem até alguém rodar o script.
-7. **Restos do desenho antigo.** `celery` e `kombu` estão no `requirements.txt` sem
-   nenhum uso no código, e o `CLAUDE.md` citava um módulo
+   A imagem não levava a pasta `scripts/`, então um CronJob não teria o que rodar;
+   o hotfix passa a copiá-la.
+7. **Restos do desenho antigo.** `celery` e `kombu` estavam no `requirements.txt` sem
+   nenhum uso no código (removidos no hotfix), e o `CLAUDE.md` citava um módulo
    `app.infrastructure.messaging` que não existe. As funções executadas moram nos
    arquivos de rota (`api/`), então um worker teria que importar a camada HTTP.
 
@@ -93,7 +96,7 @@ isso para o Kafka; a mesma fronteira serve aqui.
 
 Bibliotecas que fazem A prontas para asyncio (Procrastinate, por exemplo) são uma
 alternativa à implementação própria. A própria cabe em ~200 linhas e não traz
-dependência; a decisão fica para o W1, depois de testar as duas no ambiente local.
+dependência; a decisão fica para o W3, depois de testar as duas no ambiente local.
 
 ## 5. Desenho
 
@@ -197,8 +200,8 @@ W5; com ela desligada, nada muda.
 | etapa | o que entra | depende de |
 |---|---|---|
 | **W0** | CronJobs das rotinas (§5.7), no repositório de infraestrutura. Fecha o item 23 da fila | nada; pode ir antes de tudo |
-| **W1** | Varredura para ingestão e inventário, ainda com `BackgroundTasks`. Fecha o buraco do §3.1 sem esperar o worker | nada |
-| **W2** | Executores movidos para `infrastructure/jobs/` (§5.4), sem mudar comportamento; remover `celery`/`kombu` do `requirements.txt` | nada |
+| **W1** | Varredura para ingestão e inventário, ainda com `BackgroundTasks`. Fecha o buraco do §3.1 sem esperar o worker. **Feito no hotfix, aguardando merge**: `_expirar_envios_travados` em `app/main.py`, limite `INGESTION_JOB_TIMEOUT_MINUTES` (30) | nada |
+| **W2** | Executores movidos para `infrastructure/jobs/` (§5.4), sem mudar comportamento (a remoção de `celery`/`kombu` já foi no hotfix) | nada |
 | **W3** | Tabela `fila_de_jobs`, `IFilaDeJobs`, `PgFilaDeJobs`, `app/worker.py`; decisão entre implementação própria e biblioteca | W2 |
 | **W4** | Arquivos no banco (§5.3) e rotas de billing e inventário enfileirando atrás da flag | W3 |
 | **W5** | Análise e Terraform enfileirando atrás da flag; varredura migra para o worker | W3 |

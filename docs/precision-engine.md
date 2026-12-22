@@ -272,7 +272,6 @@ pool** — nenhuma cita nome de nuvem:
 | DE-PARA por custo (AWS) | 26,5% | 86,3% |
 | Custo com `service_type` divergente do catálogo | 77,7% ($71.590) | 0,0% ($1) |
 | Suspeitas de reconciliação (AWS) | 12 | 0 |
-| Testes | ~130 | 241 (214 unitários + 27 gates) |
 
 Payload: `pools_computacao`, `custos_auxiliares`, `servicos` (nomeados, com
 DE-PARA e `migracao`), `premissas`, `resumo_executivo`, `confianca_classificacao`.
@@ -303,7 +302,7 @@ no CI (etapa 3 de `.github/workflows/devsecops.yml`) um skip é **falha** de amb
 
 ⚠️ **Ordem dos seeds importa.** `seed_service_metadata` também grava em
 `cloud_services_comparation` a partir de uma lista inline com tipos grosseiros;
-a fonte autoritativa é `cloud_services_mapping.csv` (816 linhas), carregada por
+a fonte autoritativa é `cloud_services_mapping.csv` (864 linhas), carregada por
 `seed_from_csv`, que **limpa e recarrega**. Ele tem que rodar **por último** —
 senão um ambiente novo (inclusive produção) fica com o tipo grosseiro e o DE-PARA
 perde precisão. Ver [`dev-setup.md`](dev-setup.md).

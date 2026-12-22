@@ -99,7 +99,11 @@ _HOURS_IN_MONTH = Decimal("730")
 _COMPUTE_ROLES = frozenset({"core", "ram", "os_license"})
 # Only accumulate usage into capacity pools when the billing unit is time-based.
 # Second-billed units (Cloud Run, serverless) would inflate vcpus by ~3600x.
-_HOUR_UNITS = frozenset({"hour", "hours", "hr", "hrs", "h", "minute", "minutes", "min"})
+_HOUR_UNITS = frozenset({"hour", "hours", "hr", "hrs", "h"})
+# Minuto também é tempo, mas vira hora antes de somar: sem a conversão, 60 minutos
+# contavam como 60 horas e a capacidade do pool saía 60 vezes maior.
+_MINUTE_UNITS = frozenset({"minute", "minutes", "min", "mins"})
+_MINUTOS_POR_HORA = Decimal("60")
 # component_type -> AuxiliaryCosts scalar bucket name (data-driven dispatch).
 _AUX_BUCKET = {
     "network_egress": "network_egress",
@@ -471,7 +475,7 @@ class BillingAggregator:
         cost: Decimal,
     ) -> bool:
         """Instância-hora (AWS, Azure): capacidade = horas vezes shape."""
-        usage = item.usage_amount or Decimal("0")
+        usage = _horas_de_uso(item)
         forma, medida = _shape(item, atributos)
         if forma is None or not _em_horas(item) or usage <= 0:
             return False
@@ -498,8 +502,8 @@ class BillingAggregator:
         cost: Decimal,
     ) -> bool:
         """vCPU-hora ou GiB-hora já faturados por unidade (GCP, OCI)."""
-        usage = item.usage_amount or Decimal("0")
         unidade_ok = _em_horas(item) if unidade_cap == "vcpu" else "gib" in (item.usage_unit or "")
+        usage = _horas_de_uso(item) if unidade_cap == "vcpu" else item.usage_amount or _ZERO
         if not unidade_ok or usage <= 0:
             return False
         bucket = pool_buckets[self._pool_key(item)]
@@ -524,8 +528,8 @@ class BillingAggregator:
         cost: Decimal,
     ) -> bool:
         """Caminho histórico, sem ``capacity_unit`` (bill agregado)."""
-        usage = item.usage_amount or Decimal("0")
         is_hour_unit = _em_horas(item)
+        usage = _horas_de_uso(item) if is_hour_unit else item.usage_amount or _ZERO
         # Faturamento por INSTÂNCIA (AWS BoxUsage): usage é hora-de-instância, não
         # hora-de-vCPU. Uma única linha carrega os dois eixos — expande ambos pelo
         # shape (m7g.2xlarge = 8 vCPU / 32 GiB). Sem shape (ex.: 'N2 Instance Core'
@@ -595,10 +599,24 @@ class BillingAggregator:
         return extract_family(item.usage_type) or "general"
 
 
-def _em_horas(item: BillingEnriched) -> bool:
+def _primeira_palavra_da_unidade(item: BillingEnriched) -> str:
     # Só a primeira palavra da unidade decide ("Hrs", "hours", "minute"...)
     partes = (item.usage_unit or "").lower().split()
-    return bool(partes) and partes[0] in _HOUR_UNITS
+    return partes[0] if partes else ""
+
+
+def _em_horas(item: BillingEnriched) -> bool:
+    """A unidade é de tempo (hora ou minuto): a linha pode virar capacidade."""
+    palavra = _primeira_palavra_da_unidade(item)
+    return palavra in _HOUR_UNITS or palavra in _MINUTE_UNITS
+
+
+def _horas_de_uso(item: BillingEnriched) -> Decimal:
+    """Uso da linha em horas: minutos são divididos por 60, o resto passa como veio."""
+    usage = item.usage_amount or _ZERO
+    if _primeira_palavra_da_unidade(item) in _MINUTE_UNITS:
+        return usage / _MINUTOS_POR_HORA
+    return usage
 
 
 def _licenca_com_a_maquina(pool_buckets: dict[PoolKey, dict[str, Any]]) -> None:

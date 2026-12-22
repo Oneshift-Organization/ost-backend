@@ -314,10 +314,13 @@ SQLAlchemy async: alguém acessou uma coluna lazy (server-side default como
 `updated_at`) após `flush`/`commit`. Solução: `await session.refresh(model)`
 antes de ler. Já aplicado em `PgBillingReportRepository.save/update`.
 
-### Job fica preso em `queued` ao falhar
+### Job fica preso em `queued` ou `processing`
 
-Não deveria mais — `_run_ingest_isolated` grava o `FAILED` em uma session limpa.
-Se acontecer, ver `/tmp/uvicorn.log` ou stdout para o traceback completo.
+Erro durante a ingestão vira `failed` na hora: `_run_ingest_isolated` grava o
+`FAILED` numa session limpa e o traceback sai no stdout do uvicorn. Se o processo
+morreu no meio (restart, deploy, OOM), não há quem grave: a varredura periódica do
+`app/main.py` marca `failed` o billing ou inventário parado além de
+`INGESTION_JOB_TIMEOUT_MINUTES` (30 por padrão), com a mensagem pedindo novo envio.
 
 ### `ProviderDetectionError: File format not recognized`
 

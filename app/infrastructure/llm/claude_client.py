@@ -1,12 +1,13 @@
 """Anthropic Claude LLM client for the migration analysis pipeline.
 
-Uses the official `anthropic` async SDK. The system prompt (rules +
-JSON schema) is sent with ``cache_control: ephemeral`` — it is identical
-across every call for the same ``response_model``, so it hits the prompt
-cache after the first warm request, cutting latency and input-token cost
-by ~90 % on the cached portion.
+Uses the official `anthropic` async SDK. The system prompt (instruções, prompts
+do MCP e JSON schema de saída, separados do JSON que o orchestrator monta) is
+sent with ``cache_control: ephemeral`` — it is identical across every call for
+the same ``response_model`` and versão dos prompts, so it hits the prompt cache
+after the first warm request, cutting latency and input-token cost by ~90 % on
+the cached portion.
 
-The user message (billing data) changes per request and is NOT cached.
+The user message (``billing_data``) changes per request and is NOT cached.
 
 See ``app/infrastructure/llm/orchestrator.py`` for prompt construction.
 """
@@ -126,21 +127,41 @@ class ClaudeLLMClient:
         return response_model(**raw)
 
 
+_MARCADOR_DOS_DADOS = "Dados do Cliente (JSON):"
+_CHAVE_DOS_DADOS = "billing_data"
+
+
 def _split_prompt(prompt: str) -> tuple[str, str]:
-    """Split the orchestrator prompt into system and user sections."""
+    """Separa o prompt do orchestrator em ``system`` (estático) e ``user`` (dados).
 
-    # O prompt que o `orchestrator._build_prompt` monta hoje é JSON puro, sem este
-    # marcador: tudo vai no `user` e o cache do `system` não chega a ser usado.
-    split_marker = "Dados do Cliente (JSON):"
-    idx = prompt.find(split_marker)
+    O ``orchestrator._build_prompt`` monta um objeto JSON: ``billing_data`` muda a
+    cada análise; instruções, prompts do MCP e ``output_schema`` são os mesmos
+    entre chamadas. O estático vai para o ``system`` (com cache) e só os dados
+    vão para o ``user``. Prompt em texto com o marcador "Dados do Cliente (JSON):"
+    segue o caminho antigo; sem nenhum dos dois, tudo vai no ``user``.
+    """
+    try:
+        objeto = json.loads(prompt)
+    except ValueError:
+        objeto = None
 
+    if isinstance(objeto, dict) and _CHAVE_DOS_DADOS in objeto and len(objeto) > 1:
+        estatico = {k: v for k, v in objeto.items() if k != _CHAVE_DOS_DADOS}
+        system_part = (
+            "Instruções, políticas e formato de saída da análise (JSON). Os dados do "
+            "cliente vêm na mensagem do usuário, na chave billing_data.\n"
+            + json.dumps(estatico, ensure_ascii=False)
+        )
+        user_part = f"{_MARCADOR_DOS_DADOS}\n" + json.dumps(
+            {_CHAVE_DOS_DADOS: objeto[_CHAVE_DOS_DADOS]}, ensure_ascii=False
+        )
+        return system_part, user_part
+
+    idx = prompt.find(_MARCADOR_DOS_DADOS)
     if idx == -1:
         return "", prompt
 
-    system_part = prompt[:idx].strip()
-    user_part = prompt[idx:].strip()
-
-    return system_part, user_part
+    return prompt[:idx].strip(), prompt[idx:].strip()
 
 
 def _extract_text(message: anthropic.types.Message) -> str:

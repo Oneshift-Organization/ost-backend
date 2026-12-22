@@ -39,9 +39,19 @@ mensal.
     { "label": "2026-03", "total": "500.000000" },
     { "label": "2026-04", "total": "1369.516505" }
   ],
-  "total_cost": "1869.516505"
+  "total_cost": "1869.516505",
+  "currency": "USD",
+  "currencies_without_rate": []
 }
 ```
+
+### Moeda
+
+Todos os valores estão em `currency` (USD, a moeda de análise). Faturas em outra
+moeda são convertidas antes de somar, com a mesma regra da análise: taxa mais recente
+de `exchange_rates`, senão a do ambiente (`FX_BRL_USD`). Uma moeda sem taxa nenhuma
+entra sem conversão e aparece em `currencies_without_rate`; nesse caso o total mistura
+moedas e a tela deve avisar.
 
 `total_cost` e todos os `total` em cada array são **strings** (preservam
 precisão `Decimal`). Cliente que faz aritmética deve converter para

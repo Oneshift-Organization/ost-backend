@@ -1,13 +1,14 @@
 """Validação do JWT emitido pelo Supabase Auth.
 
-O backend não emite nem renova token: só confere assinatura, `aud` e `exp` e
-devolve as claims (`sub` vira o `user_id` que isola todos os dados). As chaves
+O backend não emite nem renova token: só confere assinatura, `aud`, `exp` e se o
+`sub` é UUID, e devolve as claims (`sub` vira o `user_id` que isola todos os dados). As chaves
 vêm do JWKS do projeto Supabase, buscado pela rede ou carregado de
 `SUPABASE_JWKS_JSON` quando o ambiente não pode sair para a internet.
 """
 
 import json
 from functools import lru_cache
+from uuid import UUID
 
 import jwt
 from jwt import PyJWKClient, PyJWTError
@@ -73,6 +74,14 @@ def verify_jwt(token: str) -> UserClaims:
         )
     except PyJWTError as e:
         raise UnauthorizedError(f"invalid or expired token: {e}") from e
+
+    # O `sub` vira o `user_id` (UUID) de todas as queries. Validar aqui faz um token
+    # assinado com `sub` fora do formato responder 401, em vez de 500 em cada rota
+    # que chama `UUID(user.sub)`.
+    try:
+        UUID(str(decoded["sub"]))
+    except ValueError as e:
+        raise UnauthorizedError("invalid token: sub is not a UUID") from e
 
     return UserClaims(
         sub=decoded["sub"],

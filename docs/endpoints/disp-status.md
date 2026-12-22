@@ -55,6 +55,16 @@ volta no `GET /v1/analyses`. É isso que faz a operação parecer exclusão.
 
 Cada item da listagem passa a trazer `disp_status`, útil só na visão de lixeira.
 
+### Paginação
+
+```http
+GET /v1/analyses?limit=100&offset=100         → da 101ª à 200ª linha
+```
+
+`limit` vai de 1 a 100 (padrão 50) e `offset` (padrão 0) pula as primeiras linhas, na
+mesma ordem da lista: uma linha por billing, a de atividade mais recente primeiro. Para
+listar tudo, repita com `offset` += `limit` até vir menos que `limit`.
+
 ## Uma análise por billing (17/10/2026)
 
 Refazer a análise (anexar inventário, reanalisar) cria um job novo do mesmo billing. Antes,

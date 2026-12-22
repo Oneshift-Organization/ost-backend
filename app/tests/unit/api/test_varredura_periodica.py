@@ -48,9 +48,59 @@ async def test_falha_num_reaper_nao_impede_o_outro_nem_levanta(monkeypatch) -> N
         chamadas.append("geracoes")
         return 0
 
+    async def envios_ok() -> int:
+        chamadas.append("envios")
+        return 0
+
+    async def snapshots_ok() -> int:
+        return 0
+
     monkeypatch.setattr(main, "_expirar_jobs_travados", analises_falham)
     monkeypatch.setattr(main, "_expirar_geracoes_travadas", geracoes_ok)
+    monkeypatch.setattr(main, "_expirar_envios_travados", envios_ok)
+    monkeypatch.setattr(main, "_expurgar_snapshots_do_agente", snapshots_ok)
 
     await main._varrer_jobs_travados()
 
-    assert chamadas == ["analises", "geracoes"]
+    assert chamadas == ["analises", "geracoes", "envios"]
+
+
+@pytest.mark.asyncio
+async def test_ingestao_e_inventario_travados_viram_failed(monkeypatch) -> None:
+    """Billing e inventário parados em queued/processing além do limite viram failed.
+
+    Antes não havia varredura para os dois: um restart no meio da ingestão deixava o
+    status ativo para sempre.
+    """
+    comandos = []
+
+    class _Resultado:
+        rowcount = 2
+
+    class _Sessao:
+        async def execute(self, stmt):
+            comandos.append(stmt)
+            return _Resultado()
+
+        async def commit(self):
+            return None
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *_):
+            return False
+
+    monkeypatch.setattr(main, "get_sessionmaker", lambda: _Sessao)
+
+    encerrados = await main._expirar_envios_travados()
+
+    assert encerrados == 4
+    tabelas = [c.table.name for c in comandos]
+    assert tabelas == ["billing_reports", "inventories"]
+    for comando in comandos:
+        compilado = comando.compile()
+        assert "status IN" in str(compilado)
+        valores = [v for v in compilado.params.values() if isinstance(v, str)]
+        assert "failed" in valores
+        assert any("envie o arquivo de novo" in v for v in valores)

@@ -15,8 +15,11 @@ Cada script explica o próprio uso na docstring do topo do arquivo.
 
 ## Rotinas agendadas (cron)
 
-Alimentam as tabelas de referência. Os nomes e caminhos são usados pelos CronJobs do
-cluster: **não renomeie nem mova** sem atualizar o repositório de infraestrutura.
+Alimentam as tabelas de referência. A imagem da API leva esta pasta, e os CronJobs do
+cluster vão chamar estes caminhos (`python scripts/<rotina>.py`, a partir de `/app`).
+Os CronJobs ainda não foram criados: horários e política estão na etapa W0 do
+[`PLANO_WORKERS.md`](../docs/planos/PLANO_WORKERS.md). Até lá, rode à mão. Depois de
+criados, **não renomeie nem mova** sem atualizar o repositório de infraestrutura.
 
 | Script | O que faz | Frequência sugerida |
 |---|---|---|

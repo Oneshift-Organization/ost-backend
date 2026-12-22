@@ -158,7 +158,7 @@ A tabela abaixo cobre as migrations iniciais. A lista completa e atual sai de
 python -m app.infrastructure.database.seed_service_metadata
 ```
 
-**Popula:** `cloud_services_metadata` (40 linhas) + `cloud_services_comparation` (816 linhas)
+**Popula:** `cloud_services_metadata` (40 linhas) + `cloud_services_comparation` (864 linhas)
 
 **O que é:** Catálogo curado de serviços equivalentes entre clouds com
 portabilidade, lock-in e links de documentação. Necessário para a Layer 3
@@ -202,7 +202,7 @@ python -m app.infrastructure.database.seed_from_csv
 ```
 
 **Popula:** `cloud_services_comparation` a partir de
-`app/infrastructure/database/models/cloud_services_mapping.csv` (816 linhas)
+`app/infrastructure/database/models/cloud_services_mapping.csv` (864 linhas)
 
 **O que é:** Mapeamento canônico de equivalência entre serviços cross-cloud
 (ex.: Amazon EC2 ↔ Compute Engine ↔ Azure VM ↔ OCI Compute). Substitui todos

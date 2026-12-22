@@ -83,8 +83,7 @@ cp .env.example .env
 | Variável | Obrigatória | Valor esperado | O que faz |
 |---|---|---|---|
 | `SUPABASE_URL` | ✅ | `https://<project>.supabase.co` | URL do projeto Supabase |
-| `SUPABASE_ANON_KEY` | ✅ | JWT público do projeto | Chave pública usada no frontend para autenticar requests |
-| `SUPABASE_SERVICE_ROLE_KEY` | ✅ | JWT service role | Chave de admin para operações server-side (criação de usuário, etc.) |
+| `SUPABASE_SERVICE_ROLE_KEY` | ✅ | JWT service role | Usada só na exclusão de conta (`DELETE /v1/account`). `SUPABASE_ANON_KEY` é do frontend; o backend não lê. |
 | `SUPABASE_JWT_AUDIENCE` | — | `authenticated` | Audience do JWT RS256 emitido pelo Supabase |
 
 > O backend **apenas valida** JWTs emitidos pelo Supabase — não emite tokens.
@@ -391,7 +390,7 @@ alembic downgrade base      # volta tudo (CUIDADO em produção)
 - [ ] `APP_ENV=production` definido
 - [ ] `AUTH_ENABLED=true` definido
 - [ ] `DATABASE_URL` apontando para PostgreSQL de produção
-- [ ] `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY` configurados
+- [ ] `SUPABASE_URL` e `SUPABASE_SERVICE_ROLE_KEY` configurados
 - [ ] `LLM_PROVIDER=anthropic` e `ANTHROPIC_API_KEY` configurados
 - [ ] Nenhuma variável `GEMINI_*`, `OPENROUTER_*`, `NVIDIA_*`, `MCP_*` nem `LLM_FALLBACK_PROVIDER` (teste e legado)
 - [ ] `INVENTORY_ENABLED=true`, `AGENT_SNAPSHOT_ENABLED=true` (depois das migrations) e `GCP_BILLING_API_KEY` definidos

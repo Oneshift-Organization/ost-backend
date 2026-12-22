@@ -20,8 +20,7 @@ Sem qualquer uma destas a API não sobe, não autentica ou não analisa.
 | `AUTH_ENABLED` | `true` | Valida o JWT do Supabase em toda rota. Em produção o bypass é recusado mesmo se a variável vier `false`. |
 | `DATABASE_URL` | `postgresql+asyncpg://<usuario>:<senha>@<host>:5432/<banco>` | PostgreSQL 15+ (as tabelas do snapshot do agente exigem). O driver precisa ser `asyncpg`. |
 | `SUPABASE_URL` | `https://<projeto>.supabase.co` | De onde vêm as chaves públicas (JWKS) para validar o JWT. |
-| `SUPABASE_ANON_KEY` | chave do painel do Supabase | |
-| `SUPABASE_SERVICE_ROLE_KEY` | chave do painel do Supabase | |
+| `SUPABASE_SERVICE_ROLE_KEY` | chave do painel do Supabase | Usada só na exclusão de conta (`DELETE /v1/account`), que apaga o usuário no Supabase. Sem ela, essa rota falha. |
 | `LLM_PROVIDER` | `anthropic` | O padrão do código também é `anthropic`, mas defina explicitamente. |
 | `ANTHROPIC_API_KEY` | chave da Anthropic | Sem ela toda análise falha. |
 | `CORS_ORIGINS` | `["https://<dominio-do-front>"]` | Lista JSON com os domínios do front de produção. Sem a variável, vale o padrão do código, que inclui `http://localhost:3000` e o domínio de dev. `*` é proibido. |
@@ -116,6 +115,7 @@ confira se algum consumidor novo passou a usá-la.
 | Variável | Situação |
 |---|---|
 | `SECRET_KEY` | Nenhum código lê. A autenticação é pelo JWT do Supabase. |
+| `SUPABASE_ANON_KEY` | Nenhum código lê. O backend só valida o JWT pelas chaves públicas da `SUPABASE_URL`. |
 | `CLOUD_CREDS_FERNET_KEY` | Nenhum código lê. Reservada para a coleta automática por credencial de nuvem, fora do MVP. |
 | `GOOGLE_APPLICATION_CREDENTIALS` | Só o `app/cli/sync_catalog.py` lê: sync antigo do catálogo do GCP por service account. O sync atual é o `scripts/sync_prices.py`, com `GCP_BILLING_API_KEY`. |
 
@@ -135,7 +135,7 @@ produção define `APP_ENV`, `SECRET_KEY`, `DATABASE_URL`, `SUPABASE_URL`,
 2. **`CURADORES`**, se a curadoria de nomes de serviço for usada. Vazio, ninguém
    aprova.
 3. **`DOCS_ENABLED`**, decidindo se o Swagger fica público.
-4. `SECRET_KEY` e `CLOUD_CREDS_FERNET_KEY` podem sair do secret: nada as lê.
+4. `SECRET_KEY`, `SUPABASE_ANON_KEY` e `CLOUD_CREDS_FERNET_KEY` podem sair do secret: nada as lê.
 
 O arquivo de referência para montar o ambiente é
 [`deploy/.env.production.example`](../deploy/.env.production.example).

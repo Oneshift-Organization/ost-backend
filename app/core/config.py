@@ -39,6 +39,8 @@ class Settings(BaseSettings):
         "ERROR",
     ] = "INFO"
 
+    # Sem leitor no código atual (a autenticação é pelo JWT do Supabase).
+    # Mantida para não quebrar ambientes que já a definem.
     secret_key: str = "changeme"  # noqa: S105
 
     database_url: str = (
@@ -135,14 +137,17 @@ class Settings(BaseSettings):
     # `get_current_user` mesmo que alguém ponha `false` por engano.
     auth_enabled: bool = True
 
-    # Provedor principal das análises.
+    # Provedor principal das análises. Produção usa `anthropic`. `gemini` e
+    # `openrouter` são clientes de teste da fase inicial da API, `nvidia` é o
+    # experimento do develop e `mock` responde sem chamar modelo nenhum: nenhum
+    # dos quatro vai para produção. Ver docs/configuracao-de-ambiente.md.
     llm_provider: Literal[
         "gemini",
         "openrouter",
         "anthropic",
         "nvidia",
         "mock",
-    ] = "gemini"
+    ] = "anthropic"
 
     # Provedor usado somente quando o principal estiver indisponível.
     # "none" preserva o comportamento anterior.
@@ -151,6 +156,7 @@ class Settings(BaseSettings):
         "nvidia",
     ] = "none"
 
+    # Legado de teste (cliente usado nos primeiros testes da API, nunca em produção).
     gemini_api_key: str = ""
     gemini_model: str = "gemini-2.5-flash"
     # Modelo de reserva, chamado quando o principal esgota o 429, responde 404
@@ -158,6 +164,7 @@ class Settings(BaseSettings):
     # aviso: confira a página de descontinuação antes de cada promoção.
     gemini_fallback_model: str = "gemini-2.5-flash-lite"
 
+    # Legado de teste (camada gratuita usada no desenvolvimento).
     openrouter_api_key: str = ""
     openrouter_model: str = (
         "deepseek/deepseek-v4-flash:free"
@@ -217,6 +224,8 @@ class Settings(BaseSettings):
     # isso que `alertas.avaliar_cambio` marca a análise; rode `scripts/sync_fx.py`.
     fx_brl_usd: Decimal = Decimal("5.70")
 
+    # Legado: só o `app/cli/sync_catalog.py` (sync antigo do GCP por service
+    # account) lê. O sync atual é `scripts/sync_prices.py` com GCP_BILLING_API_KEY.
     gcp_service_account_path: str = Field(
         default="",
         alias="GOOGLE_APPLICATION_CREDENTIALS",

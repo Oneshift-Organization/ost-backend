@@ -41,7 +41,7 @@ O repositório também é a entrega do **CP 03 de DevSecOps**: a API chega à pr
 | API | FastAPI + uvicorn, Python 3.12, executando como usuário sem privilégio |
 | Banco | PostgreSQL no cluster, acessado com SQLAlchemy async (asyncpg) |
 | Autenticação | Supabase Auth: a API valida o JWT RS256 |
-| IA | LLM (Gemini por padrão; Anthropic, OpenRouter e NVIDIA NIM configuráveis) só narra números já calculados pelo backend |
+| IA | LLM (Anthropic em produção; `mock` nos testes) só narra números já calculados pelo backend |
 | Produção | Cluster OKE na OCI, exposto pelo ingress-nginx em `api.oneshift.com.br` |
 | Deploy | Flux acompanha as tags `main-*` no GHCR e atualiza o deployment |
 

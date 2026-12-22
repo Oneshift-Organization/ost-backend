@@ -57,7 +57,7 @@ no envio. A v5 mantém essa proteção e a idempotência de repetições já per
 ## Escopo e compatibilidade
 
 Novas análises usam regras puras do backend; o modelo configurado em `LLM_PROVIDER`
-(Gemini por padrão; Anthropic, OpenRouter ou NVIDIA conforme o ambiente) narra os
+(Anthropic em produção; NVIDIA como reserva no develop e `mock` nos testes) narra os
 mesmos resultados. O fallback para a NVIDIA só existe com `LLM_PROVIDER=anthropic` e
 `LLM_FALLBACK_PROVIDER=nvidia`. Não há serviço, GPU ou chamada de IA adicional para calcular
 scores ou classificar estratégias. Não é um modelo de machine learning treinado.

@@ -56,11 +56,10 @@ DATABASE_URL=postgresql+asyncpg://ost:ost@127.0.0.1:5432/ost_dev
 `AUTH_ENABLED=false` é **hard-blocked em produção** pelo `get_current_user` — não dá pra deixar
 ligado por engano no prod (retorna 500 se `APP_ENV=production`).
 
-Para análise de migração com IA real (em vez do mock), adicionar no `.env.dev`:
-```bash
-GEMINI_API_KEY=AIzaSy...
-```
-Sem a chave o sistema usa `MockLLMClient` — não faz nenhuma requisição externa.
+Para rodar análises sem chamar modelo nenhum, use `LLM_PROVIDER=mock` no `.env.dev`
+(`MockLLMClient`, sem requisição externa). Com IA real, o provedor de produção é a
+Anthropic (`LLM_PROVIDER=anthropic` + `ANTHROPIC_API_KEY`). Gemini e OpenRouter são
+legado de teste: ver [`configuracao-de-ambiente.md`](configuracao-de-ambiente.md).
 
 ## 4. Aplicar migrations
 

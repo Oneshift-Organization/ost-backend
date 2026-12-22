@@ -52,6 +52,7 @@ structlog. PostgreSQL 16 (local via podman; produção no cluster).
 | Mudanças de tela decididas, para o front (premissa 1 vCPU = 1 vCPU, estado da reanálise na lista) | [`PLANO_ALTERACOES_DE_TELA.md`](docs/planos/PLANO_ALTERACOES_DE_TELA.md) |
 | Tirar os jobs do processo da API (worker com fila, rotinas agendadas como CronJob, arquivos enviados fora do disco do pod) | [`PLANO_WORKERS.md`](docs/planos/PLANO_WORKERS.md) |
 | Rodar local / venv / podman / troubleshooting | [`docs/dev-setup.md`](docs/dev-setup.md) |
+| Variáveis de ambiente de produção / o que é teste e legado (Gemini, OpenRouter, NVIDIA, rotas legadas) | [`docs/configuracao-de-ambiente.md`](docs/configuracao-de-ambiente.md) |
 | Índice geral + fluxo de leitura | [`docs/README.md`](docs/README.md) |
 
 ## Comandos

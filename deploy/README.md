@@ -60,11 +60,11 @@ cp .env.example .env
 
 | Variável | Obrigatória | Valor esperado | O que faz |
 |---|---|---|---|
-| `APP_ENV` | ✅ | `production` | Ativa modo produção: desabilita `/docs`, `/redoc`, `/openapi.json` |
+| `APP_ENV` | ✅ | `production` | Ativa modo produção: recusa o bypass de autenticação. Swagger e ReDoc são controlados por `DOCS_ENABLED`. |
 | `LOG_LEVEL` | — | `INFO` | Nível de log structlog: `DEBUG`, `INFO`, `WARNING`, `ERROR` |
-| `SECRET_KEY` | ✅ | string aleatória 32+ chars | Usado para assinatura de tokens internos; gere com `openssl rand -hex 32` |
 | `AUTH_ENABLED` | ✅ | `true` | **Nunca defina `false` em produção.** Ativa validação de JWT Supabase RS256 |
-| `CORS_ORIGINS` | ✅ | JSON array de URLs | Ex.: `["https://app.oneshift.com.br"]` — **`["*"]` é bloqueado em startup** |
+| `CORS_ORIGINS` | ✅ | JSON array de URLs | Domínios do front de produção. Sem a variável vale o padrão do código, que inclui `localhost` e o domínio de dev. **`["*"]` é bloqueado em startup** |
+| `DOCS_ENABLED` | — | `true` | Swagger, ReDoc e `/openapi.json`. O MCP consome o contrato daqui; `false` se a API não puder ser pública. |
 | `MAX_UPLOAD_SIZE_MB` | — | `50` | Tamanho máximo de CSV de billing para upload |
 
 ### 2.2 Banco de Dados
@@ -92,72 +92,32 @@ cp .env.example .env
 
 ### 2.4 LLM (Análise de Migração)
 
-Defina **apenas um** dos três providers abaixo. `LLM_PROVIDER` seleciona qual será usado.
+Produção usa a **Anthropic**. Gemini, OpenRouter, NVIDIA e `mock` são caminhos
+de teste e legado: a lista completa, com o motivo de cada um, está em
+[`docs/configuracao-de-ambiente.md`](../docs/configuracao-de-ambiente.md).
 
 | Variável | Obrigatória | Valor | O que faz |
 |---|---|---|---|
-| `LLM_PROVIDER` | ✅ | `anthropic` \| `gemini` \| `openrouter` \| `mock` | Provider ativo. Use `anthropic` em produção. `mock` apenas para testes sem API key. |
-| `ANTHROPIC_API_KEY` | Se `anthropic` | `sk-ant-api03-...` | Chave da API Anthropic (Claude). Gere em console.anthropic.com |
-| `ANTHROPIC_MODEL` | — | `claude-sonnet-4-6` | Modelo Claude. Padrão recomendado. `claude-opus-4-8` para máxima qualidade. |
-| `GEMINI_API_KEY` | Se `gemini` | `AIza...` | Chave da API Google Gemini |
-| `GEMINI_MODEL` | — | `gemini-2.5-flash` | Modelo Gemini a usar |
-| `OPENROUTER_API_KEY` | Se `openrouter` | `sk-or-...` | Chave OpenRouter (suporta múltiplos modelos free/paid) |
-| `OPENROUTER_MODEL` | — | `deepseek/deepseek-v4-flash:free` | Modelo via OpenRouter |
+| `LLM_PROVIDER` | ✅ | `anthropic` | Provider ativo. É também o padrão do código, mas defina explicitamente. |
+| `ANTHROPIC_API_KEY` | ✅ | `sk-ant-api03-...` | Chave da API Anthropic (Claude). |
+| `ANTHROPIC_MODEL` | — | `claude-sonnet-4-6` | Modelo Claude. |
 
-### 2.5 Criptografia de Credenciais
+Não defina `LLM_FALLBACK_PROVIDER`, `NVIDIA_*`, `MCP_*`, `GEMINI_*` nem
+`OPENROUTER_*` em produção.
 
-| Variável | Obrigatória | Valor | O que faz |
-|---|---|---|---|
-| `CLOUD_CREDS_FERNET_KEY` | ✅ | chave Fernet base64 | Criptografa credenciais cloud armazenadas no banco. Gere com `python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"` |
+### 2.5 Variáveis sem uso
 
-> **⚠️ Guarde essa chave com segurança.** Perder a chave torna as credenciais
-> armazenadas irrecuperáveis.
+`SECRET_KEY` e `CLOUD_CREDS_FERNET_KEY` não são lidas por nenhum código (a
+autenticação é pelo JWT do Supabase e a coleta por credencial de nuvem está fora
+do MVP). Podem ficar fora do ambiente.
 
-### 2.6 Credenciais Cloud (Opcional — para sync de catálogo)
-
-Usadas apenas pelo worker `sync_gcp_catalog` para atualizar preços. Em MVP podem ficar vazias.
+### 2.6 Preços de nuvem
 
 | Variável | Obrigatória | O que faz |
 |---|---|---|
-| `GOOGLE_APPLICATION_CREDENTIALS` | Se sync GCP | Caminho para JSON de service account GCP (catalog sync) |
-| `AWS_ACCESS_KEY_ID` / `AWS_SECRET_ACCESS_KEY` | Se sync AWS | Credenciais AWS para Price List API |
-| `AZURE_SUBSCRIPTION_ID` / `AZURE_CLIENT_ID` / `AZURE_CLIENT_SECRET` | Se sync Azure | Credenciais Azure para pricing API |
-| `OCI_USER_OCID` / `OCI_TENANCY_OCID` / `OCI_FINGERPRINT` / `OCI_REGION` | Se sync OCI | Credenciais OCI para price list |
+| `GCP_BILLING_API_KEY` | ✅ | API key de projeto GCP com a Cloud Billing API habilitada, usada pelo `scripts/sync_prices.py`. AWS, Azure e OCI publicam preço sem autenticação: não há credencial delas. |
 
----
-
-## 3. Instalação de Dependências
-
-```bash
-# runtime
-pip install -r requirements.txt
-
-# desenvolvimento/CI
-pip install -r requirements-dev.txt
-```
-
-**Dependências críticas incluídas:**
-- `fastapi` + `uvicorn[standard]` + `gunicorn` — servidor HTTP
-- `sqlalchemy[asyncio]` + `asyncpg` — ORM async + driver PostgreSQL
-- `alembic` — migrations
-- `anthropic>=0.40` — cliente Claude (LLM principal em produção)
-- `rapidfuzz>=3.9` — fuzzy matching da Matching Ladder L4
-- `pandas` + `pandera` — parsing e validação de CSVs de billing
-
----
-
-## 4. Migrações de Banco
-
-O banco precisa existir antes das migrações. `alembic.ini` tem
-`sqlalchemy.url` vazio — o Alembic lê `DATABASE_URL` do ambiente.
-
-```bash
-# Conferir a revisão aplicada e a head do código (`alembic heads`)
-alembic current
-
-# Aplicar todas as migrações pendentes
-alembic upgrade head
-```
+`GOOGLE_APPLICATION_CREDENTIALS` só é lida pelo sync antigo `app/cli/sync_catalog.py` (legado).
 
 ### Histórico de migrações (só as primeiras)
 
@@ -430,11 +390,11 @@ alembic downgrade base      # volta tudo (CUIDADO em produção)
 
 - [ ] `APP_ENV=production` definido
 - [ ] `AUTH_ENABLED=true` definido
-- [ ] `SECRET_KEY` gerado com `openssl rand -hex 32`
 - [ ] `DATABASE_URL` apontando para PostgreSQL de produção
 - [ ] `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY` configurados
 - [ ] `LLM_PROVIDER=anthropic` e `ANTHROPIC_API_KEY` configurados
-- [ ] `CLOUD_CREDS_FERNET_KEY` gerado e armazenado com segurança
+- [ ] Nenhuma variável `GEMINI_*`, `OPENROUTER_*`, `NVIDIA_*`, `MCP_*` nem `LLM_FALLBACK_PROVIDER` (teste e legado)
+- [ ] `INVENTORY_ENABLED=true`, `AGENT_SNAPSHOT_ENABLED=true` (depois das migrations) e `GCP_BILLING_API_KEY` definidos
 - [ ] `CORS_ORIGINS` listando apenas domínios de produção (sem `*`)
 - [ ] `alembic upgrade head` executado com sucesso
 - [ ] 4 seeds obrigatórios executados (verificar contagens)

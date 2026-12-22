@@ -44,8 +44,10 @@ api/  +  infrastructure/   →   use_cases/   →   domain/
     `WorkloadPool` (`PoolKey`, `PoolCapacity`, `PoolCosts`, `AuxiliaryCosts`),
     `AnalysisJob`.
   - **Entidades de catálogo:** `CloudSku`, `ServiceOntology`.
-  - **Interface LLM:** `ILLMClient` — abstrato para `GeminiLLMClient`,
-    `OpenRouterLLMClient`, `MockLLMClient`.
+  - **Interface LLM:** `ILLMClient` — abstrato para `ClaudeLLMClient` (produção),
+    `NvidiaLLMClient` (reserva do develop), `MockLLMClient` (testes) e os legados
+    de teste `GeminiLLMClient` e `OpenRouterLLMClient`
+    (ver [`configuracao-de-ambiente.md`](configuracao-de-ambiente.md)).
 - [`use_cases/`](../app/use_cases/) orquestra regras de negócio. Recebe deps
   via DI no `__init__`, **nunca instancia ORM/SDK direto**. Input em dataclass
   frozen (`UploadBillingFileInput`).
@@ -111,7 +113,7 @@ app/
 │   ├── pricing/            # clients de preço oficial (offline, nunca no
 │   │                       #   caminho crítico): azure_price_client,
 │   │                       #   oci_price_client, category_rate_client
-│   ├── llm/                # orchestrator + clients (claude, gemini, openrouter, mock)
+│   ├── llm/                # orchestrator + clients (claude, nvidia, mock; gemini e openrouter legados)
 │   └── file_ingestion/
 │       ├── base_parser.py
 │       ├── detector.py     # detect_parser por conteúdo

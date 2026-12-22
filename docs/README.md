@@ -64,6 +64,7 @@ A especificação OpenAPI completa é servida pela própria API em `/docs` (fora
 | Documento | Conteúdo |
 |---|---|
 | [`dev-setup.md`](dev-setup.md) | Ambiente local: venv, Postgres no contêiner, migrations, ordem dos seeds, preços oficiais, testes e troubleshooting. |
+| [`configuracao-de-ambiente.md`](configuracao-de-ambiente.md) | Variáveis de ambiente: o que precisa estar ativo em produção, o que é só de desenvolvimento e o código legado de teste (Gemini, OpenRouter, rotas sem consumidor). |
 | [`pipeline.md`](pipeline.md) | Esteira DevSecOps de 8 etapas: segredos, SAST, build e testes, SCA, imagem assinada, scan da imagem, DAST e aprovação para produção. |
 | [`observacoes.md`](observacoes.md) | O que cada ferramenta da esteira encontrou e como cada achado foi tratado. |
 | [`evidencias/`](evidencias/) | Capturas das execuções da esteira e da aprovação de produção. |
